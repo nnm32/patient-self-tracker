@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Patient Self‑Tracker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.47.0/tabler-icons.min.css"/>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- SheetJS for Excel export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.19.3/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{
+      --bg:#0b1020;            /* deep navy */
+      --panel:#121a33;         /* indigo panel */
+      --panel-2:#0f1730;       /* darker */
+      --text:#ecf2ff;          /* off white */
+      --muted:#a9b4d0;         /* muted text */
+      --accent:#5eead4;        /* teal */
+      --accent-2:#a78bfa;      /* purple */
+      --good:#34d399;          /* green */
+      --warn:#fbbf24;          /* amber */
+      --bad:#f87171;           /* red */
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background: radial-gradient(1200px 800px at 80% -10%, #1a2350 0%, #0b1020 60%) fixed, var(--bg);
+      color:var(--text); font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; line-height:1.45;
+    }
+    .container{max-width:1100px;margin:32px auto;padding:0 20px}
+    header{
+      display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;
+    }
+    .app-title{display:flex;align-items:center;gap:12px}
+    .badge{font-size:12px;color:#091022;background:var(--accent);padding:4px 10px;border-radius:999px;font-weight:700}
+    .card{background:linear-gradient(180deg, var(--panel), var(--panel-2)); border:1px solid rgba(255,255,255,.06); border-radius:var(--radius); box-shadow:var(--shadow)}
+    .grid{display:grid; gap:18px}
+    @media(min-width:960px){.grid{grid-template-columns:2fr 1.2fr}}
+    .section{padding:18px}
+    h1{font-size:22px;margin:0}
+    h2{font-size:16px;margin:0 0 10px;font-weight:700}
+    label{font-size:13px;color:var(--muted)}
+    input, textarea, select{
+      width:100%; padding:12px 12px; border-radius:12px; border:1px solid rgba(255,255,255,.12);
+      background:#0b1328; color:var(--text); outline:none; transition:border .2s ease;
+    }
+    input:focus, textarea:focus{border-color:var(--accent)}
+    textarea{min-height:70px; resize:vertical}
+    .row{display:grid; gap:12px}
+    @media(min-width:680px){.row.cols-2{grid-template-columns:1fr 1fr}}
+    .actions{display:flex; gap:10px; flex-wrap:wrap}
+    .btn{
+      appearance:none; border:1px solid rgba(255,255,255,.12); color:var(--text);
+      background:#0d1530; padding:10px 14px; border-radius:12px; font-weight:600; cursor:pointer;
+      transition:transform .02s ease, filter .2s ease, border .2s ease;
+    }
+    .btn:hover{filter:brightness(1.1)}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{background:linear-gradient(135deg, #1d3a8a, #4f46e5); border-color:transparent}
+    .btn.good{background:linear-gradient(135deg, #065f46, #10b981); border-color:transparent}
+    .btn.warn{background:linear-gradient(135deg, #7c2d12, #f59e0b); border-color:transparent}
+    .btn.ghost{background:transparent}
+    .pill{background:rgba(94,234,212,.12); color:var(--accent); padding:6px 10px; border-radius:999px; font-weight:700; font-size:12px}
+
+    table{width:100%; border-collapse:collapse; font-size:14px}
+    th,td{padding:10px 8px; border-bottom:1px solid rgba(255,255,255,.06)}
+    th{color:var(--muted); font-weight:600; text-align:left}
+
+    .toast{position:fixed; right:20px; bottom:20px; background:linear-gradient(135deg, #0b6b53, #10b981); color:white; padding:14px 16px; border-radius:14px; box-shadow:var(--shadow); display:none; max-width:320px}
+    .toast.show{display:block; animation:pop .18s ease-out}
+    @keyframes pop{from{transform:scale(.98); opacity:.0} to{transform:scale(1); opacity:1}}
+
+    /* Lock Screen */
+    .lock{position:fixed; inset:0; display:grid; place-items:center; background:radial-gradient(1100px 800px at 15% -20%, #19224f 0%, #0a0f1e 60%), #070b16; z-index:99}
+    .lock-card{width:min(440px, 92vw); padding:24px}
+    .pin-inputs{display:flex; gap:10px; justify-content:center}
+    .pin-inputs input{width:62px; text-align:center; font-size:28px; letter-spacing:4px}
+    .muted{color:var(--muted); font-size:12px}
+
+    .progress{
+      height:10px; background:#0f1b3b; border-radius:999px; overflow:hidden; border:1px solid rgba(255,255,255,.06)
+    }
+    .progress > span{display:block; height:100%; background:linear-gradient(90deg,#06b6d4,#8b5cf6); width:0%}
+
+    .note{font-size:12px; color:var(--muted)}
+    .empty{color:var(--muted); font-style:italic}
+
+    .footer{margin-top:10px; font-size:12px; color:var(--muted)}
+    .tag{font-size:11px; padding:3px 8px; border-radius:999px; background:#0f1b3b; color:#cbd5e1}
+  </style>
+</head>
+<body>
+  <!-- Lock Screen -->
+  <div id="lock" class="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+    <div class="lock-card card section">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">
+        <i class="ti ti-lock" aria-hidden="true"></i>
+        <h1 id="lockTitle">Enter 4‑Digit PIN</h1>
+      </div>
+      <p class="muted" style="margin-top:0">This protects access on this device only. Forgetting the PIN or clearing your browser data will remove access to saved entries.
+      </p>
+      <div class="pin-inputs" style="margin:14px 0 10px">
+        <input inputmode="numeric" maxlength="1" aria-label="PIN digit 1">
+        <input inputmode="numeric" maxlength="1" aria-label="PIN digit 2">
+        <input inputmode="numeric" maxlength="1" aria-label="PIN digit 3">
+        <input inputmode="numeric" maxlength="1" aria-label="PIN digit 4">
+      </div>
+      <div class="actions" style="justify-content:space-between">
+        <button id="btnSetPin" class="btn primary" title="Create or change your PIN">Set / Change PIN</button>
+        <button id="btnUnlock" class="btn good">Unlock</button>
+        <button id="btnReset" class="btn warn" title="Erase all local data (irreversible)">Erase All</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <header>
+      <div class="app-title">
+        <i class="ti ti-activity-heartbeat" style="font-size:26px;color:var(--accent)"></i>
+        <div>
+          <h1 style="font-weight:800">Patient Self‑Tracker</h1>
+          <div class="muted">Your data stays on this device (local only). <span class="tag">No login</span> <span class="tag">No cloud</span></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnExportJSON" class="btn">Export JSON</button>
+        <button id="btnExportCSV" class="btn">Export CSV</button>
+        <button id="btnExportXLSX" class="btn">Export Excel</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left: Forms & Tables -->
+      <div class="grid" style="grid-template-columns:1fr">
+        <section class="card section">
+          <h2>New Entry</h2>
+          <form id="entryForm" autocomplete="off">
+            <div class="row cols-2">
+              <div>
+                <label for="date">Date</label>
+                <input type="date" id="date" required />
+              </div>
+              <div>
+                <label for="time">Time</label>
+                <input type="time" id="time" />
+              </div>
+            </div>
+            <div class="row cols-2" style="margin-top:10px">
+              <div>
+                <label for="weight">Weight (lb)</label>
+                <input type="number" id="weight" step="0.1" min="0" placeholder="e.g. 191.7" />
+              </div>
+              <div>
+                <label for="waist">Waist (in)</label>
+                <input type="number" id="waist" step="0.1" min="0" placeholder="e.g. 36.5" />
+              </div>
+            </div>
+            <div class="row" style="margin-top:10px">
+              <div>
+                <label for="journal">Journal (2 lines max)</label>
+                <textarea id="journal" maxlength="180" placeholder="How did today go? Wins or struggles."></textarea>
+              </div>
+            </div>
+            <div class="actions" style="margin-top:12px">
+              <button class="btn primary" type="submit"><i class="ti ti-plus"></i>&nbsp;Add Entry</button>
+              <button class="btn ghost" type="button" id="btnClearForm">Clear</button>
+            </div>
+            <p class="note" style="margin-top:8px">Encouragement appears automatically when weight or waist decreases from your last entry. 🎉</p>
+          </form>
+        </section>
+
+        <section class="card section">
+          <h2>Entries</h2>
+          <div class="actions" style="margin-bottom:8px">
+            <button id="btnSortNew" class="btn">Newest first</button>
+            <button id="btnSortOld" class="btn">Oldest first</button>
+            <button id="btnDeleteAll" class="btn warn">Delete all</button>
+          </div>
+          <div style="overflow:auto">
+            <table id="entriesTable" aria-describedby="entriesHelp">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Weight</th>
+                  <th>Waist</th>
+                  <th>Journal</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="entriesBody">
+                <tr><td colspan="5" class="empty">No entries yet</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p id="entriesHelp" class="note">Tip: Use Export before clearing your browser data or switching devices.</p>
+        </section>
+      </div>
+
+      <!-- Right: Goals & Charts -->
+      <aside class="card section">
+        <h2 style="display:flex;align-items:center;gap:8px"><i class="ti ti-target"></i> Goals</h2>
+        <div class="row cols-2" style="margin-top:8px">
+          <div>
+            <label for="goalWeight">Target Weight (lb)</label>
+            <input type="number" id="goalWeight" step="0.1" min="0" placeholder="e.g. 187" />
+          </div>
+          <div>
+            <label for="goalWaist">Target Waist (in)</label>
+            <input type="number" id="goalWaist" step="0.1" min="0" placeholder="e.g. 34" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <div class="actions">
+            <button id="btnSaveGoals" class="btn good"><i class="ti ti-device-floppy"></i>&nbsp;Save Goals</button>
+            <button id="btnClearGoals" class="btn ghost">Clear</button>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <label>Progress to Weight Goal</label>
+          <div class="progress" aria-label="Weight progress"><span id="pWeight" style="width:0%"></span></div>
+          <div class="note" id="pWeightText" style="margin-top:6px">—</div>
+        </div>
+        <div style="margin-top:12px">
+          <label>Progress to Waist Goal</label>
+          <div class="progress" aria-label="Waist progress"><span id="pWaist" style="width:0%"></span></div>
+          <div class="note" id="pWaistText" style="margin-top:6px">—</div>
+        </div>
+
+        <hr style="border:0;border-top:1px solid rgba(255,255,255,.08); margin:16px 0">
+        <h2 style="display:flex;align-items:center;gap:8px"><i class="ti ti-chart-line"></i> Trends</h2>
+        <canvas id="weightChart" height="170" aria-label="Weight trend chart"></canvas>
+        <div style="height:12px"></div>
+        <canvas id="waistChart" height="170" aria-label="Waist trend chart"></canvas>
+      </aside>
+    </div>
+
+    <div class="footer">
+      <div>Remember: Clearing browser data or switching devices removes your data. Use <b>Export</b> first if you need a backup.</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ====== Storage Keys ======
+    const KEY_PIN = 'pst_pin_v1';
+    const KEY_DATA = 'pst_entries_v1';
+    const KEY_GOALS = 'pst_goals_v1';
+
+    // ====== Helpers ======
+    const $ = sel => document.querySelector(sel);
+    const fmt = n => (n===null||n===undefined||n==='') ? '' : Number(n).toFixed(1);
+    const todayStr = () => new Date().toISOString().slice(0,10);
+
+    function toast(msg){
+      const t = $('#toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(()=> t.classList.remove('show'), 2400);
+    }
+
+    function readEntries(){
+      try{ return JSON.parse(localStorage.getItem(KEY_DATA) || '[]'); }catch{ return [] }
+    }
+    function saveEntries(arr){ localStorage.setItem(KEY_DATA, JSON.stringify(arr)); }
+
+    function readGoals(){
+      try{ return JSON.parse(localStorage.getItem(KEY_GOALS) || '{}'); }catch{ return {} }
+    }
+    function saveGoals(obj){ localStorage.setItem(KEY_GOALS, JSON.stringify(obj)); }
+
+    function lastValueOf(field){
+      const entries = readEntries().slice().sort((a,b)=> new Date(a.datetime)-new Date(b.datetime));
+      for(let i=entries.length-1;i>=0;i--){
+        const v = entries[i][field];
+        if(v!==null && v!==undefined && v!=='') return Number(v);
+      }
+      return null;
+    }
+
+    function compareDecrease(field, newVal){
+      const last = lastValueOf(field);
+      if(last===null || newVal==='' || newVal===null || newVal===undefined) return null; // no basis
+      const diff = Number(last) - Number(newVal);
+      return diff>0 ? diff : null;
+    }
+
+    function encouragement(metric, diff){
+      const msgs = [
+        'Good job! 🎉',
+        'Keep up the work! 💪',
+        'You are doing an amazing job! 🌟',
+        'Great progress—proud of you! 🙌',
+        'Small steps add up. 👏',
+      ];
+      const pick = msgs[Math.floor(Math.random()*msgs.length)];
+      const unit = metric==='weight' ? 'lb' : 'in';
+      return `${pick} ${metric==='weight'?'Weight':'Waist'} down ${diff.toFixed(1)} ${unit}.`;
+    }
+
+    // ====== Lock Screen ======
+    (function initLock(){
+      const lock = $('#lock');
+      const inputs = lock.querySelectorAll('.pin-inputs input');
+      const btnUnlock = $('#btnUnlock');
+      const btnSetPin = $('#btnSetPin');
+      const btnReset = $('#btnReset');
+
+      inputs.forEach((inp,idx)=>{
+        inp.addEventListener('input',()=>{
+          inp.value = inp.value.replace(/\D/g,'').slice(0,1);
+          if(inp.value && idx<inputs.length-1) inputs[idx+1].focus();
+        });
+        inp.addEventListener('keydown',e=>{
+          if(e.key==='Backspace' && !inp.value && idx>0) inputs[idx-1].focus();
+        })
+      });
+
+      function getEntered(){ return Array.from(inputs).map(i=>i.value).join(''); }
+      function clearPins(){ inputs.forEach(i=> i.value=''); inputs[0].focus(); }
+
+      btnUnlock.addEventListener('click',()=>{
+        const pin = localStorage.getItem(KEY_PIN);
+        const entered = getEntered();
+        if(!pin){ toast('No PIN set yet. Click "Set / Change PIN" first.'); return }
+        if(entered===pin){ lock.style.display='none'; toast('Unlocked'); }
+        else{ toast('Incorrect PIN'); clearPins(); }
+      });
+
+      btnSetPin.addEventListener('click',()=>{
+        const entered = getEntered();
+        if(entered.length!==4){ toast('Enter 4 digits, then click Set'); return }
+        localStorage.setItem(KEY_PIN, entered);
+        toast('PIN saved');
+        clearPins();
+      });
+
+      btnReset.addEventListener('click',()=>{
+        if(confirm('Erase ALL local data (PIN, entries, goals)? This cannot be undone.')){
+          localStorage.removeItem(KEY_PIN);
+          localStorage.removeItem(KEY_DATA);
+          localStorage.removeItem(KEY_GOALS);
+          location.reload();
+        }
+      });
+
+      // If no PIN set, encourage setting one, but allow continue for demo? Keep locked until set/unlock.
+      // Aut_focus first pin
+      inputs[0].focus();
+    })();
+
+    // ====== Form Handling ======
+    const form = $('#entryForm');
+    const inputs = {
+      date: $('#date'), time: $('#time'), weight: $('#weight'), waist: $('#waist'), journal: $('#journal')
+    };
+
+    // default date/time
+    inputs.date.value = todayStr();
+
+    $('#btnClearForm').addEventListener('click', ()=>{
+      form.reset(); inputs.date.value = todayStr();
+    });
+
+    form.addEventListener('submit', (e)=>{
+      e.preventDefault();
+      const date = inputs.date.value || todayStr();
+      const time = inputs.time.value || '';
+      const weight = inputs.weight.value;
+      const waist = inputs.waist.value;
+      const journal = (inputs.journal.value || '').trim().slice(0, 180);
+
+      if(!weight && !waist){ toast('Enter at least weight or waist.'); return }
+
+      const diffW = compareDecrease('weight', weight);
+      const diffC = compareDecrease('waist', waist);
+
+      const entry = { id: crypto.randomUUID(), datetime: new Date(date + (time?('T'+time):'T12:00')).toISOString(), weight: weight?Number(weight):null, waist: waist?Number(waist):null, journal };
+
+      const entries = readEntries();
+      entries.push(entry);
+      saveEntries(entries);
+      renderEntries();
+      updateCharts();
+      updateGoalProgress();
+
+      if(diffW!==null) toast(encouragement('weight', diffW));
+      if(diffC!==null) toast(encouragement('waist', diffC));
+
+      form.reset(); inputs.date.value = todayStr();
+    });
+
+    // ====== Entries Table ======
+    let sortNewestFirst = true;
+
+    function renderEntries(){
+      const body = $('#entriesBody');
+      let entries = readEntries();
+      entries.sort((a,b)=> sortNewestFirst ? (new Date(b.datetime)-new Date(a.datetime)) : (new Date(a.datetime)-new Date(b.datetime)) );
+      body.innerHTML = '';
+      if(entries.length===0){
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan=5; td.className='empty'; td.textContent='No entries yet';
+        tr.appendChild(td); body.appendChild(tr); return;
+      }
+      entries.forEach(e=>{
+        const tr = document.createElement('tr');
+        const d = new Date(e.datetime);
+        const dateStr = d.toLocaleDateString();
+        const timeStr = e.datetime.includes('T12:00:00') ? '' : d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        tr.innerHTML = `
+          <td>${dateStr} ${timeStr?('<span class="muted">'+timeStr+'</span>'):''}</td>
+          <td>${e.weight!==null? fmt(e.weight)+' lb' : '—'}</td>
+          <td>${e.waist!==null? fmt(e.waist)+' in' : '—'}</td>
+          <td>${e.journal? e.journal.replace(/</g,'&lt;') : ''}</td>
+          <td style="text-align:right"><button class="btn ghost" data-del="${e.id}"><i class="ti ti-trash"></i></button></td>
+        `;
+        body.appendChild(tr);
+      });
+      // bind delete
+      body.querySelectorAll('button[data-del]').forEach(b=>{
+        b.addEventListener('click', ()=>{
+          const id = b.getAttribute('data-del');
+          const arr = readEntries().filter(x=> x.id!==id);
+          saveEntries(arr); renderEntries(); updateCharts(); updateGoalProgress();
+        })
+      })
+    }
+
+    $('#btnSortNew').addEventListener('click',()=>{ sortNewestFirst=true; renderEntries(); });
+    $('#btnSortOld').addEventListener('click',()=>{ sortNewestFirst=false; renderEntries(); });
+    $('#btnDeleteAll').addEventListener('click',()=>{
+      if(confirm('Delete all entries?')){ saveEntries([]); renderEntries(); updateCharts(); updateGoalProgress(); }
+    });
+
+    // ====== Goals ======
+    function updateGoalProgress(){
+      const goals = readGoals();
+      const entries = readEntries().slice().sort((a,b)=> new Date(a.datetime)-new Date(b.datetime));
+      const latest = entries.length? entries[entries.length-1] : null;
+
+      const start = entries.find(e=> e.weight!==null) || null;
+      const startW = start? start.weight : null;
+      const currW = latest? latest.weight : null;
+      const goalW = goals.weight ?? null;
+
+      const pW = $('#pWeight'); const ptW = $('#pWeightText');
+      if(goalW && startW && currW){
+        const total = startW - goalW; const gained = startW - currW; // assumes losing
+        const pct = total>0 ? Math.max(0, Math.min(100, (gained/total)*100)) : 0;
+        pW.style.width = pct.toFixed(1)+'%';
+        ptW.textContent = `${gained.toFixed(1)} lb of ${total.toFixed(1)} lb goal (${pct.toFixed(0)}%)`;
+      } else { pW.style.width='0%'; ptW.textContent='—'; }
+
+      const startC = (entries.find(e=> e.waist!==null) || {}).waist ?? null;
+      const currC = latest? latest.waist : null;
+      const goalC = goals.waist ?? null;
+
+      const pC = $('#pWaist'); const ptC = $('#pWaistText');
+      if(goalC && startC && currC){
+        const total = startC - goalC; const gained = startC - currC;
+        const pct = total>0 ? Math.max(0, Math.min(100, (gained/total)*100)) : 0;
+        pC.style.width = pct.toFixed(1)+'%';
+        ptC.textContent = `${gained.toFixed(1)} in of ${total.toFixed(1)} in goal (${pct.toFixed(0)}%)`;
+      } else { pC.style.width='0%'; ptC.textContent='—'; }
+    }
+
+    $('#btnSaveGoals').addEventListener('click',()=>{
+      const weight = $('#goalWeight').value ? Number($('#goalWeight').value) : null;
+      const waist = $('#goalWaist').value ? Number($('#goalWaist').value) : null;
+      saveGoals({weight, waist});
+      updateGoalProgress();
+      toast('Goals saved');
+    });
+    $('#btnClearGoals').addEventListener('click',()=>{
+      $('#goalWeight').value=''; $('#goalWaist').value=''; saveGoals({}); updateGoalProgress();
+    });
+
+    function loadGoalsUI(){
+      const g = readGoals();
+      if(g.weight) $('#goalWeight').value = g.weight;
+      if(g.waist) $('#goalWaist').value = g.waist;
+    }
+
+    // ====== Charts ======
+    let weightChart, waistChart;
+
+    function makeChart(ctx, label, points){
+      return new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: points.map(p=> p.label),
+          datasets: [{
+            label,
+            data: points.map(p=> p.value),
+            tension: .35,
+            fill: false,
+            borderWidth: 2,
+            pointRadius: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins:{ legend:{ labels:{ color:'#cbd5e1' }}, tooltip:{mode:'index', intersect:false}},
+          scales:{ x:{ ticks:{ color:'#a9b4d0'}, grid:{color:'rgba(255,255,255,.06)'} }, y:{ ticks:{ color:'#a9b4d0'}, grid:{color:'rgba(255,255,255,.06)'} } }
+        }
+      });
+    }
+
+    function updateCharts(){
+      const entries = readEntries().slice().sort((a,b)=> new Date(a.datetime)-new Date(b.datetime));
+      const weightPts = entries.filter(e=> e.weight!==null).map(e=> ({label:new Date(e.datetime).toLocaleDateString(), value:e.weight}));
+      const waistPts = entries.filter(e=> e.waist!==null).map(e=> ({label:new Date(e.datetime).toLocaleDateString(), value:e.waist}));
+      if(weightChart){ weightChart.destroy(); }
+      if(waistChart){ waistChart.destroy(); }
+      weightChart = makeChart($('#weightChart'), 'Weight (lb)', weightPts);
+      waistChart = makeChart($('#waistChart'), 'Waist (in)', waistPts);
+    }
+
+    // ====== Exports ======
+    function exportJSON(){
+      const data = { entries: readEntries(), goals: readGoals() };
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'patient-self-tracker.json'; a.click();
+    }
+    function exportCSV(){
+      const rows = [['date','time','weight_lb','waist_in','journal']];
+      const entries = readEntries().slice().sort((a,b)=> new Date(a.datetime)-new Date(b.datetime));
+      entries.forEach(e=>{
+        const d = new Date(e.datetime);
+        rows.push([
+          d.toISOString().slice(0,10),
+          d.toTimeString().slice(0,5),
+          e.weight??'', e.waist??'', e.journal?.replaceAll('\n',' ')??''
+        ]);
+      });
+      const csv = rows.map(r=> r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='patient-self-tracker.csv'; a.click();
+    }
+    function exportXLSX(){
+      const entries = readEntries().slice().sort((a,b)=> new Date(a.datetime)-new Date(b.datetime)).map(e=>{
+        const d = new Date(e.datetime);
+        return {
+          Date: d.toISOString().slice(0,10),
+          Time: d.toTimeString().slice(0,5),
+          Weight_lb: e.weight??'',
+          Waist_in: e.waist??'',
+          Journal: e.journal??''
+        }
+      });
+      const goals = readGoals();
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.json_to_sheet(entries);
+      XLSX.utils.book_append_sheet(wb, ws1, 'Entries');
+      const ws2 = XLSX.utils.aoa_to_sheet([
+        ['Goal Weight (lb)', goals.weight??''],
+        ['Goal Waist (in)', goals.waist??'']
+      ]);
+      XLSX.utils.book_append_sheet(wb, ws2, 'Goals');
+      XLSX.writeFile(wb, 'patient-self-tracker.xlsx');
+    }
+
+    $('#btnExportJSON').addEventListener('click', exportJSON);
+    $('#btnExportCSV').addEventListener('click', exportCSV);
+    $('#btnExportXLSX').addEventListener('click', exportXLSX);
+
+    // ====== Init ======
+    function init(){
+      renderEntries();
+      updateCharts();
+      loadGoalsUI();
+      updateGoalProgress();
+    }
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
